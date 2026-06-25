@@ -4,6 +4,12 @@
 @theme {
   --font-heading: "Archivo Black", sans-serif;
   --font-mono: "DM Mono", monospace;
+
+  --color-brand-orange: #E0532B;
+  --color-brand-green: #4D7C54;
+  --color-brand-cream: #FDFBF7;
+  --color-brand-paper: #F6F0E5;
+  --color-brand-dark: #1A1A1A;
 }
 
 * {

@@ -20,7 +20,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#FDFBF7] text-[#1A1A1A]">
+    <div className="flex min-h-screen bg-brand-cream text-brand-dark">
       {/* Sidebar Component */}
       <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
       

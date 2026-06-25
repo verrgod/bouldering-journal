@@ -26,10 +26,10 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
   ];
 
     return (
-    <aside className="w-52 bg-[#1A1A1A] text-[#FDFBF7] p-5 flex flex-col justify-between shrink-0">
+    <aside className="w-52 bg-brand-dark text-brand-cream p-5 flex flex-col justify-between shrink-0">
       {/* Logo */}
       <div>
-        <div className="flex items-center gap-3 mb-10 border-2 border-black p-3 bg-[#E0532B] shadow-[4px_4px_0px_0px_#000]">
+        <div className="flex items-center gap-3 mb-10 border-2 border-black p-3 bg-brand-orange shadow-[4px_4px_0px_0px_#000]">
           <FontAwesomeIcon icon={faMountain} className="text-xl" />
           <div>
             <h1 className="font-black text-lg leading-none tracking-wider uppercase">Boulder</h1>
@@ -47,7 +47,7 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
                 onClick={() => setCurrentPage(item.id)}
                 className={`w-full flex items-center gap-3 px-4 py-3 font-bold text-sm text-left border-2 transition-all ${
                   isActive
-                    ? 'bg-[#E0532B] text-white border-[#E0532B] shadow-[-3px_3px_0px_0px_rgba(0,0,0,0.4)]'
+                    ? 'bg-brand-orange text-white border-brand-orange shadow-[-3px_3px_0px_0px_rgba(0,0,0,0.4)]'
                     : 'bg-transparent text-stone-400 border-transparent hover:text-white hover:border-stone-600'
                 }`}
               >
