@@ -1,4 +1,4 @@
-// frontend/src/App.jsx
+// frontend/src/App.tsx
 import { useState } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
@@ -20,12 +20,9 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen bg-brand-cream text-brand-dark">
-      {/* Sidebar Component */}
+    <div className="flex w-screen min-h-screen bg-brand-paper text-brand-dark">
       <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
-      
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 w-full min-w-0 overflow-y-auto">
         {renderPage()}
       </main>
     </div>
