@@ -1,41 +1,56 @@
-/* index.css */
 @import "tailwindcss";
 
 @theme {
   --font-heading: "Archivo Black", sans-serif;
   --font-mono: "DM Mono", monospace;
+  --font-sans: "Barlow", sans-serif;
 
-  --color-brand-orange: #E0532B;
-  --color-brand-green: #4D7C54;
-  --color-brand-cream: #FDFBF7;
-  --color-brand-paper: #F6F0E5;
-  --color-brand-dark: #1A1A1A;
+  --color-brand-orange: #B94A25;
+  --color-brand-green: #526B42;
+  --color-brand-gold: #E8B94A;
+  --color-brand-cream: #FCF8EF;
+  --color-brand-paper: #F3E9D8;
+  --color-brand-background: #EAE1D0;
+  --color-brand-dark: #211D18;
+
+  --shadow-brutal: 3px 3px 0px #211D18;
+  --shadow-brutal-strong: 5px 5px 0px #211D18;
 }
 
-* {
-  box-sizing: border-box;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 
-body {
-  margin: 0;
-  background: #FDFBF7;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  body {
+    margin: 0;
+    background: var(--color-brand-background);
+    color: var(--color-brand-dark);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    cursor: default;
+  }
 
-#root {
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  text-align: left;
-  min-height: 100svh;
-  display: flex;
-}
+  button:not(:disabled), a[href] {
+    cursor: pointer;
+  }
 
-h1, h2, h3 {
-  margin: 0;
-}
+  button:disabled {
+    cursor: not-allowed;
+  }
 
-p {
-  margin: 0;
+  :focus-visible {
+    outline: 2px solid var(--color-brand-orange);
+    outline-offset: 3px;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    text-align: left;
+    min-height: 100svh;
+    display: flex;
+  }
 }
