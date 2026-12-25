@@ -4,12 +4,9 @@ import {
   faArrowTrendUp,
   faBolt,
   faCalendarDays,
-  faStar,
-  faTriangleExclamation,
 } from "@fortawesome/free-solid-svg-icons";
 import StatCard from "../components/StatCard";
 import DashboardAnalytics from "../components/DashboardAnalytics";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
 export default function Dashboard() {
   const today = new Date().toLocaleDateString("en-US", {

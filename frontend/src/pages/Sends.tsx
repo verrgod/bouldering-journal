@@ -284,8 +284,84 @@ export default function Sends() {
             {filtered.length} of {sends.length} sends
           </p>
         </div>
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:hidden">
+            {filtered.map((s) => (
+              <article
+                key={s.sessionId + ":" + s.id}
+                className="min-w-0 space-y-3 border-2 border-brand-dark bg-brand-paper p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-xs">{s.date}</p>
+                    <h3 className="font-bold uppercase">{s.gym}</h3>
+                    <p className="text-sm">{s.outlet || "—"}</p>
+                  </div>
 
-        <div className="overflow-x-auto">
+                  <span className="border-2 border-brand-dark bg-brand-cream px-3 py-1 font-heading text-lg">
+                    {s.grade}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 border-t border-brand-dark/30 pt-3">
+                  <span
+                    className={
+                      "border-2 border-brand-dark px-2 py-1 font-mono text-xs font-bold " +
+                      (isFlash(s)
+                        ? "bg-[#E8B94A]"
+                        : "bg-brand-green text-white")
+                    }
+                  >
+                    {isFlash(s) ? "FLASH" : "SENT"}
+                  </span>
+
+                  <span className="font-mono text-xs">
+                    {s.attempts} {s.attempts === 1 ? "attempt" : "attempts"}
+                  </span>
+                </div>
+
+                {(s.styles || s.holds) && (
+                  <div className="flex flex-wrap gap-2">
+                    {[s.styles, s.holds]
+                      .filter(Boolean)
+                      .join(",")
+                      .split(",")
+                      .map((tag) => tag.trim())
+                      .filter(Boolean)
+                      .map((tag, i) => (
+                        <span
+                          key={tag + i}
+                          className="border border-brand-dark bg-brand-cream px-2 py-1 text-xs"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                  </div>
+                )}
+
+                {s.notes && <p className="break-words text-sm">{s.notes}</p>}
+
+                {s.video && /^https?:\/\//i.test(s.video) && (
+                  <a
+                    href={s.video}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block font-bold underline"
+                  >
+                    Watch beta ↗
+                  </a>
+                )}
+              </article>
+            ))}
+
+            {filtered.length === 0 && (
+              <p className="py-6 text-center sm:col-span-2">
+                {sends.length
+                  ? "No sends match your filters."
+                  : "No sends logged yet. Add a session in Journal."}
+              </p>
+            )}
+          </div>
+          <div className="hidden overflow-x-auto xl:block">
           <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="bg-brand-dark text-brand-cream">
               <tr>
