@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { readSessions, isSend, isFlash } from "../lib/journal";
+import { readSessions, getRouteHistory, resultBadgeClass, resultLabel } from "../lib/journal";
 
 const input = "border-2 border-brand-dark bg-brand-cream px-3 py-2 text-sm";
 
@@ -92,16 +92,9 @@ export default function Sends() {
     };
   }, []);
 
-  // Convert session-based data into individual send records.
-  const sends = sessions.flatMap((session) =>
-    session.routes.filter(isSend).map((route) => ({
-      ...route,
-      date: session.date,
-      gym: session.gym,
-      outlet: session.outlet,
-      sessionId: session.id,
-    })),
-  );
+  // Derive results from the complete chronological history before filtering.
+  const sends = getRouteHistory(sessions).filter(log => log.derivedResult !== "project");
+  const uniqueSends = sends.filter(log => log.derivedResult !== "repeat");
 
   const options: Record<keyof Filters, string[]> = {
     gyms: unique(sends.map((s) => s.gym)),
@@ -113,7 +106,7 @@ export default function Sends() {
   const activeCount =
     Object.values(filters).reduce((n, group) => n + group.length, 0) +
     (result !== "all" ? 1 : 0);
-  const flashes = sends.filter(isFlash).length;
+  const flashes = uniqueSends.filter(log => log.derivedResult === "flash").length;
 
   const filtered = sends
     .filter(
@@ -135,10 +128,10 @@ export default function Sends() {
     )
     .filter(
       (s) =>
-        result === "all" || (result === "flash" ? isFlash(s) : !isFlash(s)),
+        result === "all" || s.derivedResult === result,
     )
     .filter((s) =>
-      [s.date, s.gym, s.outlet, s.grade, s.styles, s.holds, s.notes]
+      [s.date, s.gym, s.outlet, s.grade, s.routeLabel, s.wall, s.styles, s.holds, s.notes]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -160,14 +153,14 @@ export default function Sends() {
         {[
           {
             label: "Total Sends",
-            value: sends.length,
+            value: uniqueSends.length,
             color: "text-brand-orange",
           },
           { label: "Flashes", value: flashes, color: "text-brand-dark" },
           {
             label: "Flash Rate",
-            value: sends.length
-              ? Math.round((flashes / sends.length) * 100) + "%"
+            value: uniqueSends.length
+              ? Math.round((flashes / uniqueSends.length) * 100) + "%"
               : "—",
             color: "text-brand-green",
           },
@@ -263,7 +256,8 @@ export default function Sends() {
                   {[
                     ["all", "All sends"],
                     ["flash", "Flashes"],
-                    ["send", "Non-flash sends"],
+                    ["send", "Non-flash first sends"],
+                    ["repeat", "Repeats"],
                   ].map(([value, label]) => (
                     <button
                       type="button"
@@ -281,7 +275,7 @@ export default function Sends() {
           )}
 
           <p className="font-mono text-xs uppercase">
-            {filtered.length} of {sends.length} sends
+            {filtered.length} of {sends.length} completed ascents
           </p>
         </div>
           <div className="grid gap-3 p-4 sm:grid-cols-2 xl:hidden">
@@ -303,22 +297,14 @@ export default function Sends() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 border-t border-brand-dark/30 pt-3">
-                  <span
-                    className={
-                      "border-2 border-brand-dark px-2 py-1 font-mono text-xs font-bold " +
-                      (isFlash(s)
-                        ? "bg-[#E8B94A]"
-                        : "bg-brand-green text-white")
-                    }
-                  >
-                    {isFlash(s) ? "FLASH" : "SENT"}
-                  </span>
+                  <span className={resultBadgeClass(s.derivedResult)}>{resultLabel(s.derivedResult)}</span>
 
                   <span className="font-mono text-xs">
                     {s.attempts} {s.attempts === 1 ? "attempt" : "attempts"}
                   </span>
                 </div>
 
+                {(s.routeLabel || s.wall) && <p className="font-semibold text-sm">{[s.routeLabel, s.wall].filter(Boolean).join(" · ")}</p>}
                 {(s.styles || s.holds) && (
                   <div className="flex flex-wrap gap-2">
                     {[s.styles, s.holds]
@@ -409,17 +395,10 @@ export default function Sends() {
                   <td className="px-4 py-3">{s.holds || "—"}</td>
                   <td className="px-4 py-3 font-mono">{s.attempts}</td>
                   <td className="px-4 py-3">
-                    {isFlash(s) ? (
-                      <span className="inline-block border-2 border-brand-dark bg-[#E8B94A] px-2 py-1 font-mono text-xs font-bold">
-                        FLASH
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs font-bold text-brand-green">
-                        SENT
-                      </span>
-                    )}
+                    <span className={resultBadgeClass(s.derivedResult)}>{resultLabel(s.derivedResult)}</span>
                   </td>
                   <td className="max-w-52 break-words px-4 py-3">
+                    {(s.routeLabel || s.wall) && <p className="font-semibold">{[s.routeLabel, s.wall].filter(Boolean).join(" · ")}</p>}
                     {s.notes || "—"}
                   </td>
                   <td className="px-4 py-3">
