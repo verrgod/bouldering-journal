@@ -57,6 +57,15 @@ export default function Journal() {
   const [sessions, setSessions] = useState<Session[]>(readSessions);
   const [draft, setDraft] = useState<Session | null>(null);
   const [error, setError] = useState("");
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const editingExisting = draft !== null && sessions.some(s => s.id === draft.id);
+
+  function openDraft(session: Session, expandRoutes: boolean) {
+    if (draft && draft.id !== session.id && !window.confirm("Discard your unsaved changes?")) return;
+    setDraft(session);
+    setError("");
+    setRoutesOpen(expandRoutes);
+  }
 
   const withDraft = (value: Session) =>
     sessions.some((session) => session.id === value.id)
@@ -86,8 +95,25 @@ export default function Journal() {
     e.preventDefault();
     if (!draft || !draft.gym.trim()) return;
 
+    const invalidRoute = draft.routes.find(r => {
+      if (!r.grade.trim() || !Number.isInteger(r.attempts) || r.attempts < 1) return true;
+      if (r.video.trim()) {
+        try {
+          const url = new URL(r.video);
+          if (url.protocol !== "https:" && url.protocol !== "http:") return true;
+        } catch { return true; }
+      }
+      return false;
+    });
+    if (invalidRoute) {
+      setRoutesOpen(true);
+      setError("Each route needs a grade, a positive number of attempts, and a valid HTTP(S) video link if provided.");
+      return;
+    }
+
     const routeIds = draft.routes.map(routeIdentity);
     if (new Set(routeIds).size !== routeIds.length) {
+      setRoutesOpen(true);
       setError("Log each physical route only once per session.");
       return;
     }
@@ -119,33 +145,39 @@ export default function Journal() {
       writeSessions(updated);
       setSessions(updated);
       setDraft(null);
+      setRoutesOpen(false);
       setError("");
     } catch {
       setError("Could not save this session. Please try again.");
     }
   }
 
-  return (
-    <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-3xl uppercase">Journal</h1>
-          <p className="font-mono text-sm">YOUR CLIMBING SESSION LOG</p>
-        </div>
-        <button
-          className={button + " bg-brand-orange text-white"}
-          onClick={() => {
-            setDraft(newSession());
-            setError("");
-          }}
-        >
-          + Log Session
-        </button>
-      </header>
+  function deleteSession(id: string) {
+    const confirmed = window.confirm(
+      "Delete this session and all its logged attempts? This cannot be undone.",
+    );
+    if (!confirmed) return;
 
-      {draft && (
-        <form className={card + " space-y-4"} onSubmit={saveSession}>
-          <h2 className="font-heading text-xl">SESSION DETAILS</h2>
+    const updated = sessions.filter((s) => s.id !== id);
+
+    try {
+      writeSessions(updated);
+      setSessions(updated);
+      if (draft?.id === id) {
+        setDraft(null);
+        setRoutesOpen(false);
+      }
+      setError("");
+    } catch {
+      setError("Could not delete this session. Please try again.");
+    }
+  }
+
+  function renderSessionForm() {
+    if (!draft) return null;
+    return (
+        <form className={editingExisting ? "space-y-4 border-t-2 border-brand-dark pt-4" : card + " space-y-4"} onSubmit={saveSession}>
+          <h2 className="font-heading text-xl">{editingExisting ? "EDIT SESSION" : "SESSION DETAILS"}</h2>
           <p className="text-xs text-stone-600 font-mono">
             Enter the gym and outlet to find routes from your previous sessions.
           </p>
@@ -203,21 +235,31 @@ export default function Journal() {
             />
           </label>
 
-          <div className="flex items-center justify-between border-t-2 pt-4">
-            <h3 className="font-bold uppercase">
-              Routes ({draft.routes.length})
-            </h3>
-            <button
-              type="button"
-              className={button + " bg-brand-paper"}
-              onClick={() =>
-                setDraft({ ...draft, routes: [...draft.routes, newRoute()] })
-              }
-            >
-              + Add Route
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 pt-4">
+            <h3 className="font-bold uppercase">Routes ({draft.routes.length})</h3>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={button + " bg-brand-paper"}
+                aria-expanded={routesOpen}
+                onClick={() => setRoutesOpen(open => !open)}
+              >
+                {routesOpen ? "Hide routes" : editingExisting ? "Edit routes" : "Show routes"}
+              </button>
+              {routesOpen && (
+                <button
+                  type="button"
+                  className={button + " bg-brand-paper"}
+                  onClick={() => setDraft({ ...draft, routes: [...draft.routes, newRoute()] })}
+                >
+                  + Add Route
+                </button>
+              )}
+            </div>
           </div>
 
+          {routesOpen && (
+            <div className="space-y-4">
           {draft.routes.map((r, i) => {
             const current = preview.find(
               (log) => log.sessionId === draft.id && log.id === r.id,
@@ -484,6 +526,8 @@ export default function Journal() {
               </div>
             );
           })}
+            </div>
+          )}
 
           {error && (
             <p role="alert" className="text-red-700">
@@ -503,6 +547,7 @@ export default function Journal() {
               className={button}
               onClick={() => {
                 setDraft(null);
+                setRoutesOpen(false);
                 setError("");
               }}
             >
@@ -510,11 +555,29 @@ export default function Journal() {
             </button>
           </div>
         </form>
-      )}
+    );
+  }
 
-      <h2 className="font-heading text-xl">
-        SESSION HISTORY ({sessions.length})
-      </h2>
+  return (
+    <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl uppercase">Journal</h1>
+          <p className="font-mono text-sm">YOUR CLIMBING SESSION LOG</p>
+        </div>
+        <button
+          className={button + " bg-brand-orange text-white"}
+          onClick={() => openDraft(newSession(), true)}
+        >
+          + Log Session
+        </button>
+      </header>
+
+      {draft && !editingExisting && renderSessionForm()}
+
+
+      <h2 className="font-heading text-xl">SESSION HISTORY ({sessions.length})</h2>
+      {!draft && error && <p role="alert" className="text-red-700">{error}</p>}
 
       {sessions.length === 0 && (
         <div className={card + " text-center"}>
@@ -524,6 +587,7 @@ export default function Journal() {
       )}
 
       {sessions.map((s) => {
+        const editing = draft?.id === s.id;
         const logs = history.filter((log) => log.sessionId === s.id);
         const sends = logs.filter(
           (log) =>
@@ -540,28 +604,42 @@ export default function Journal() {
         ).length;
 
         return (
-          <article key={s.id} className={card + " space-y-3"}>
+          <article
+            key={s.id}
+            className={card + " space-y-3 " + (editing ? "ring-4 ring-[#E8B94A] ring-offset-2 ring-offset-brand-cream" : "")}
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-mono text-sm">{s.date}</p>
                 <h3 className="font-heading text-xl uppercase">{s.gym}</h3>
-                <p>
-                  {[s.outlet, s.duration && s.duration + " min"]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+                <p>{[s.outlet, s.duration && s.duration + " min"].filter(Boolean).join(" · ")}</p>
               </div>
-              <button
-                className={button + " bg-brand-paper"}
-                onClick={() => {
-                  setDraft(s);
-                  setError("");
-                }}
-              >
-                Edit
-              </button>
+              {editing ? (
+                <span className="border-2 border-brand-dark bg-brand-paper px-3 py-2 font-mono text-xs font-bold">
+                  EDITING SESSION
+                </span>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={button + " bg-brand-paper"}
+                    onClick={() => openDraft(s, false)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={button + " text-red-700 hover:bg-red-100"}
+                    onClick={() => deleteSession(s.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
             </div>
 
+            {editing ? renderSessionForm() : (
+              <>
             <div className="flex flex-wrap gap-3 font-mono text-sm font-bold">
               <span className="text-brand-orange">{sends} SENDS</span>
               <span>{flashes} FLASHES</span>
@@ -615,6 +693,8 @@ export default function Journal() {
                 ))}
               </div>
             </details>
+              </>
+            )}
           </article>
         );
       })}
