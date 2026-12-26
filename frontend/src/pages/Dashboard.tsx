@@ -33,7 +33,7 @@ export default function Dashboard({ sessions }: { sessions: Session[] }) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
         <StatCard
-          title="TOTAL SENDS"
+          title="UNIQUE SENDS"
           value={String(analytics.totalSends)}
           bgColor="bg-brand-orange"
           textColor="text-white"
@@ -61,6 +61,10 @@ export default function Dashboard({ sessions }: { sessions: Session[] }) {
           icon={faArrowTrendUp}
         />
       </div>
+      <p className="font-mono text-xs text-stone-600">
+  Only first sends count towards statistics and graphs.
+  Repeat ascents remain in your Sends Log.
+</p>
   <DashboardAnalytics sessions={sessions} analytics={analytics} />
   </div>
   );

@@ -8,7 +8,7 @@ import {
   resultLabel,
 } from "../lib/journal";
 import type { Route, Session } from "../lib/journal";
-import { errorMessage } from "../lib/journalApi";
+import { errorMessage, findGymGrade } from "../lib/journalApi";
 import type { Catalogue } from "../lib/journalApi";
 import ConfirmDialog from "../components/ConfirmDialog";
 import type { ConfirmDialogOptions } from "../components/ConfirmDialog";
@@ -157,7 +157,8 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     if (busy || !draft || !draft.gym.trim()) return;
 
     const invalidRoute = draft.routes.find(r => {
-      if (!r.grade.trim() || !Number.isInteger(r.attempts) || r.attempts < 1) return true;
+      if (!r.grade.trim() || !Number.isInteger(r.attempts) || r.attempts < 0 ||
+          (r.result === "flash" && r.attempts !== 1)) return true;
       if (r.video.trim()) {
         try {
           const url = new URL(r.video);
@@ -168,7 +169,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     });
     if (invalidRoute) {
       setRoutesOpen(true);
-      setError("Each route needs a grade, a positive number of attempts, and a valid HTTP(S) video link if provided.");
+      setError("Each route needs a grade, a valid number of attempts if known, and a valid HTTP(S) video link if provided.");
       return;
     }
 
@@ -355,7 +356,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
               );
             const shared = !!selected || unavailableLink;
             const locked = shared && !unlocked.has(r.id);
-            const matchedGrade = grades.find(g => g.label.toLowerCase() === r.grade.trim().toLowerCase());
+            const matchedGrade = findGymGrade(grades, r.grade);
             const customGrade = customGrades.has(r.id) || (!!r.grade && !matchedGrade);
             return (
               <div
@@ -518,8 +519,11 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                           onChange={e => updateRoute(r.id, { grade: e.target.value })} />
                       </label>
                     )}
+                    {matchedGrade && r.grade !== matchedGrade.label && !customGrade && (
+                      <p className="text-xs text-stone-600 mt-1">Original label: {r.grade}</p>
+                    )}
                     {customGrade && <p className="text-xs text-stone-600 mt-1">
-                      Unmapped grades won't receive a V-grade estimate.
+                      Unmapped grades are unscored unless you enter an explicit V grade.
                     </p>}
                   </div>
                   <label>
@@ -551,7 +555,6 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                   <label>
                     Attempts
                     <input
-                      required
                       className={
                         input +
                         " disabled:bg-stone-200 disabled:text-stone-500 disabled:border-stone-400 disabled:cursor-not-allowed"
@@ -559,6 +562,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                       type="number"
                       min="1"
                       step="1"
+                      placeholder="Unknown"
                       disabled={r.result === "flash"}
                       value={r.attempts || ""}
                       onChange={(e) =>
@@ -570,7 +574,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                         ? "Flash: sent on your first-ever attempt. Locked to 1."
                         : current?.priorAttempted
                           ? "Previously attempted route. Flashes are unavailable."
-                          : "Enter the number of attempts in this session."}
+                          : "Enter attempts in this session, or leave blank if unknown."}
                     </p>
                   </label>
                   <label>

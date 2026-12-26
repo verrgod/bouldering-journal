@@ -18,11 +18,21 @@ const STYLE_GROUPS = [
 
 type Band = { low: number; high: number; midpoint: number };
 
-function band(route: Pick<Route, "lowV" | "highV">): Band | null {
+function band(route: Pick<Route, "lowV" | "highV" | "grade">): Band | null {
   const { lowV, highV } = route;
-  if (lowV == null || highV == null ||
-      !Number.isFinite(lowV) || !Number.isFinite(highV) || lowV > highV) return null;
-  return { low: lowV, high: highV, midpoint: (lowV + highV) / 2 };
+  if (lowV != null && highV != null && Number.isFinite(lowV) && Number.isFinite(highV) && lowV <= highV) {
+    return { low: lowV, high: highV, midpoint: (lowV + highV) / 2 };
+  }
+  // Preserve explicit manually entered V grades from the sheet, e.g.
+  // Wild (V5-V7). A generic wildcard/comp wall still has no estimate.
+  const raw = route.grade.trim();
+  const explicit = raw.match(/\bV(\d{1,2})\s*[-–]\s*V?(\d{1,2})\b/i);
+  const single = raw.match(/^V(\d{1,2})$/i);
+  if (!explicit && !single) return null;
+  const low = Number((explicit ?? single)![1]);
+  const high = explicit ? Number(explicit[2]) : low;
+  if (low < 0 || high > 30 || high < low) return null;
+  return { low, high, midpoint: (low + high) / 2 };
 }
 
 function gradeLabel(v: number) {
@@ -32,7 +42,7 @@ function gradeLabel(v: number) {
   return "V" + Number(v.toFixed(2)).toString();
 }
 
-export function formatGradeBand(route: Pick<Route, "lowV" | "highV">) {
+export function formatGradeBand(route: Pick<Route, "lowV" | "highV" | "grade">) {
   const b = band(route);
   if (!b) return "Unrated";
   return b.low === b.high ? gradeLabel(b.low) : gradeLabel(b.low) + "–" + gradeLabel(b.high);

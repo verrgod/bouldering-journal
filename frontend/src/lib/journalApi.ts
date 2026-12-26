@@ -10,6 +10,21 @@ export type Catalogue = { gyms: Gym[]; outlets: Outlet[]; grades: Grade[]; tags:
 
 export const normalize = (value: string) => value.trim().toLowerCase();
 
+// Historical labels preserve what was written in the sheet, while the
+// matching catalogue grade keeps their V estimates stable when editing.
+export function findGymGrade(grades: Grade[], raw: string): Grade | undefined {
+  const value = normalize(raw);
+  const exact = grades.find(g => normalize(g.label) === value);
+  if (exact) return exact;
+  const cleaned = value.replace(/^benchmark\s+/, "").replace(/\s+\([^)]*\)$/, "").trim();
+  const alias = grades.find(g => normalize(g.label) === cleaned);
+  if (alias) return alias;
+  if (/^\d+$/.test(cleaned)) {
+    return grades.find(g => new RegExp("^" + cleaned + " (?:petal|bar|bloc|pie)$").test(normalize(g.label)));
+  }
+  return undefined;
+}
+
 export async function loadCatalogue(): Promise<Catalogue> {
   const [gyms, outlets, grades, tags] = await Promise.all([
     supabase.from("gyms").select("id,name").order("name").throwOnError(),
@@ -96,14 +111,13 @@ export async function saveJournalSession(userId: string, session: Session, catal
     duration_min: duration,
     notes: session.notes,
     routes: session.routes.map(route => {
-      const grade = catalogue.grades.find(g =>
-        g.gym_id === gym.id && normalize(g.label) === normalize(route.grade));
+      const grade = findGymGrade(catalogue.grades.filter(g => g.gym_id === gym.id), route.grade);
       return {
         id: route.id,
         route_id: routeIdentity(route),
         update_metadata: route.editMetadata === true,
         gym_grade_id: grade?.id ?? null,
-        original_grade: grade?.label ?? route.grade.trim(),
+        original_grade: route.grade.trim(),
         route_label: route.routeLabel ?? "",
         wall: route.wall ?? "",
         attempt_count: route.attempts > 0 ? route.attempts : null,
