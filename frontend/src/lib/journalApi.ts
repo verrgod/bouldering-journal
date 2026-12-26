@@ -67,6 +67,7 @@ export async function saveJournalSession(userId: string, session: Session, catal
       return {
         id: route.id,
         route_id: routeIdentity(route),
+        update_metadata: route.editMetadata === true,
         gym_grade_id: grade?.id ?? null,
         original_grade: grade?.label ?? route.grade.trim(),
         route_label: route.routeLabel ?? "",

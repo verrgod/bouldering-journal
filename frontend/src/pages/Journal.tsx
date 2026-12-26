@@ -10,6 +10,8 @@ import {
 import type { Route, Session } from "../lib/journal";
 import { errorMessage } from "../lib/journalApi";
 import type { Catalogue } from "../lib/journalApi";
+import ConfirmDialog from "../components/ConfirmDialog";
+import type { ConfirmDialogOptions } from "../components/ConfirmDialog";
 
 const today = () => {
   const d = new Date();
@@ -49,6 +51,10 @@ const card =
 
 const input =
   "w-full border-2 border-brand-dark bg-brand-cream px-3 py-2 text-sm";
+const lockedInput = input +
+  " disabled:bg-stone-200 disabled:text-stone-500 disabled:border-stone-400 disabled:cursor-not-allowed";
+const cardBase = "border-2 border-brand-dark p-5 shadow-[3px_3px_0_var(--color-brand-dark)]";
+const goldCard = cardBase + " bg-[#F9E8B5]";
 
 const button =
   "cursor-pointer border-2 border-brand-dark px-4 py-2 font-bold uppercase tracking-wide";
@@ -65,14 +71,55 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
   const [draft, setDraft] = useState<Session | null>(null);
   const [error, setError] = useState("");
   const [routesOpen, setRoutesOpen] = useState(false);
+  const [dialog, setDialog] = useState<(ConfirmDialogOptions & { action: () => void }) | null>(null);
+  const [unlocked, setUnlocked] = useState<Set<string>>(() => new Set());
+  const [customGrades, setCustomGrades] = useState<Set<string>>(() => new Set());
+  const [initialDraft, setInitialDraft] = useState<Session | null>(null);
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(initialDraft);
+
+  function setMembership(setter: (fn: (prev: Set<string>) => Set<string>) => void,
+                         id: string, enabled: boolean) {
+    setter(prev => {
+      const next = new Set(prev);
+      if (enabled) next.add(id); else next.delete(id);
+      return next;
+    });
+  }
+
+  function resetDraft() {
+    setDraft(null);
+    setInitialDraft(null);
+    setRoutesOpen(false);
+    setUnlocked(new Set());
+    setCustomGrades(new Set());
+    setError("");
+  }
+
+  function discardDraft(action: () => void) {
+    if (!dirty) { action(); return; }
+    setDialog({
+      title: "Discard changes?",
+      message: "Your unsaved session changes will be lost.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+      tone: "warning",
+      action,
+    });
+  }
   const editingExisting = draft !== null && sessions.some(s => s.id === draft.id);
 
   function openDraft(session: Session, expandRoutes: boolean) {
     if (busy) return;
-    if (draft && draft.id !== session.id && !window.confirm("Discard your unsaved changes?")) return;
-    setDraft(session);
-    setError("");
-    setRoutesOpen(expandRoutes);
+    const open = () => {
+      setDraft(session);
+      setInitialDraft(session);
+      setError("");
+      setRoutesOpen(expandRoutes);
+      setUnlocked(new Set());
+      setCustomGrades(new Set());
+    };
+    if (draft && draft.id !== session.id) discardDraft(open);
+    else open();
   }
 
   const withDraft = (value: Session) =>
@@ -91,13 +138,19 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
   const preview = draft ? getRouteHistory(withDraft(draft)) : [];
 
   const updateRoute = (id: string, patch: Partial<Route>) =>
-    setDraft(
-      (s) =>
-        s && {
-          ...s,
-          routes: s.routes.map((r) => (r.id === id ? { ...r, ...patch } : r)),
-        },
-    );
+    setDraft(s => s && {
+      ...s,
+      routes: s.routes.map(r => {
+        if (r.id !== id) return r;
+        const fields = ["grade", "routeLabel", "wall", "styles", "holds"] as const;
+        const metadataChanged = fields.some(key => key in patch && patch[key] !== r[key]);
+        return {
+          ...r,
+          ...patch,
+          editMetadata: patch.editMetadata ?? (metadataChanged || r.editMetadata),
+        };
+      }),
+    });
 
   async function saveSession(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -151,8 +204,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
         gym: draft.gym.trim(),
         outlet: draft.outlet.trim(),
       });
-      setDraft(null);
-      setRoutesOpen(false);
+      resetDraft();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -160,20 +212,23 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     }
   }
 
-  async function deleteSession(id: string) {
+  function deleteSession(id: string) {
     if (busy) return;
-    const confirmed = window.confirm(
-      "Delete this session and all its logged attempts? This cannot be undone.",
-    );
-    if (!confirmed) return;
+    setDialog({
+      title: "Delete session?",
+      message: "This will permanently delete the session and its logged attempts. Other sessions will not be deleted.",
+      confirmLabel: "Delete session",
+      tone: "danger",
+      action: () => { void deleteConfirmed(id); },
+    });
+  }
+
+  async function deleteConfirmed(id: string) {
     setBusy(true);
     setError("");
     try {
       await onDelete(id);
-      if (draft?.id === id) {
-        setDraft(null);
-        setRoutesOpen(false);
-      }
+      if (draft?.id === id) resetDraft();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -298,6 +353,10 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                   log.sessionId !== draft.id &&
                   log.physicalRouteId === routeIdentity(r),
               );
+            const shared = !!selected || unavailableLink;
+            const locked = shared && !unlocked.has(r.id);
+            const matchedGrade = grades.find(g => g.label.toLowerCase() === r.grade.trim().toLowerCase());
+            const customGrade = customGrades.has(r.id) || (!!r.grade && !matchedGrade);
             return (
               <div
                 key={r.id}
@@ -327,12 +386,15 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                       (unavailableLink ? "unavailable" : "")
                     }
                     onChange={(e) => {
+                      setMembership(setUnlocked, r.id, false);
+                      setMembership(setCustomGrades, r.id, false);
                       const match = available.find(
                         (c) => c.routeId === e.target.value,
                       );
                       if (!match) {
                         updateRoute(r.id, {
-                          routeId: r.id,
+                          routeId: crypto.randomUUID(),
+                          editMetadata: false,
                           grade: "",
                           routeLabel: "",
                           wall: "",
@@ -357,6 +419,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                           ? { result: "send" as const }
                           : {}),
                         routeId: match.routeId,
+                        editMetadata: false,
                         grade: match.grade,
                         routeLabel: match.routeLabel,
                         wall: match.wall,
@@ -389,34 +452,76 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                   </select>
                 </label>
                 {selected && (
-                  <p className="font-mono text-xs">
-                    {selected.firstSendDate
-                      ? "First sent " + selected.firstSendDate
-                      : "Not yet sent"}{" "}
-                    · {selected.totalAttempts ?? "Unknown"} lifetime attempts
-                    <br />Route details and tags are shared across logs of this same boulder.
-                  </p>
+                  <div className="border-2 border-brand-dark bg-brand-cream p-3 space-y-2">
+                    <p className="font-mono text-xs">
+                      {selected.firstSendDate ? "First sent " + selected.firstSendDate : "Not yet sent"}
+                      {" · "}{selected.totalAttempts ?? "Unknown"} lifetime attempts
+                    </p>
+                    <p className="text-sm">
+                      {locked
+                        ? "Grade, label, wall and tags belong to the physical route and are locked. Attempts, result, video and notes are specific to this session."
+                        : "Editing shared route details. Changes apply to every log of this boulder."}
+                    </p>
+                    {locked ? (
+                      <button type="button" className={button + " bg-brand-paper text-xs"}
+                        onClick={() => setDialog({
+                          title: "Edit shared route details?",
+                          message: "Changing this boulder's grade, label, wall or tags changes its details in every session where it was logged.",
+                          confirmLabel: "Unlock details",
+                          tone: "warning",
+                          action: () => setMembership(setUnlocked, r.id, true),
+                        })}>
+                        Edit shared details
+                      </button>
+                    ) : (
+                      <button type="button" className={button + " bg-brand-paper text-xs"}
+                        onClick={() => {
+                          updateRoute(r.id, {
+                            grade: selected.grade, routeLabel: selected.routeLabel,
+                            wall: selected.wall, styles: selected.styles, holds: selected.holds,
+                            editMetadata: false,
+                          });
+                          setMembership(setUnlocked, r.id, false);
+                          setMembership(setCustomGrades, r.id, false);
+                        }}>
+                        Revert &amp; lock details
+                      </button>
+                    )}
+                  </div>
+                )}
+                {unavailableLink && (
+                  <p className="text-sm text-red-700">This linked route belongs at another location.</p>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label>
-                    Gym grade
-                    <input
-                      required
-                      className={input}
-                      placeholder="Select or enter an unmapped grade"
-                      list={"grades-" + r.id}
-                      value={r.grade}
-                      onChange={(e) =>
-                        updateRoute(r.id, { grade: e.target.value })
-                      }
-                    />
-                    <datalist id={"grades-" + r.id}>
-                      {grades.map(g => <option key={g.id} value={g.label} />)}
-                    </datalist>
-                    <p className="text-xs text-stone-600 mt-1">
-                      Unmapped grades are saved as entered, without a V-grade estimate.
-                    </p>
-                  </label>
+                  <div>
+                    <label className="block">
+                      Gym grade
+                      <select required className={lockedInput}
+                        disabled={locked || !selectedGym}
+                        value={customGrade ? "custom" : matchedGrade?.id ?? ""}
+                        onChange={e => {
+                          const custom = e.target.value === "custom";
+                          setMembership(setCustomGrades, r.id, custom);
+                          const grade = grades.find(g => g.id === e.target.value);
+                          updateRoute(r.id, { grade: custom ? "" : grade?.label ?? "" });
+                        }}>
+                        <option value="">Select a grade</option>
+                        {grades.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+                        <option value="custom">Other / unmapped grade</option>
+                      </select>
+                    </label>
+                    {customGrade && (
+                      <label className="block mt-2 text-sm">
+                        Custom grade
+                        <input required className={lockedInput} disabled={locked}
+                          value={r.grade} placeholder="e.g. Competition grade"
+                          onChange={e => updateRoute(r.id, { grade: e.target.value })} />
+                      </label>
+                    )}
+                    {customGrade && <p className="text-xs text-stone-600 mt-1">
+                      Unmapped grades won't receive a V-grade estimate.
+                    </p>}
+                  </div>
                   <label>
                     Result
                     <select
@@ -471,7 +576,8 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                   <label>
                     Route label (optional)
                     <input
-                      className={input}
+                      className={lockedInput}
+                      disabled={locked}
                       placeholder="Orange pinch near cave"
                       value={r.routeLabel ?? ""}
                       onChange={(e) =>
@@ -482,7 +588,8 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                   <label>
                     Wall (optional)
                     <input
-                      className={input}
+                      className={lockedInput}
+                      disabled={locked}
                       placeholder="Comp wall"
                       value={r.wall ?? ""}
                       onChange={(e) =>
@@ -501,7 +608,8 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                             const selected = names.includes(tag.name);
                             return (
                               <button type="button" key={tag.id} aria-pressed={selected}
-                                className={"border-2 border-brand-dark px-3 py-1 text-sm font-bold " +
+                                disabled={locked}
+                                className={"border-2 border-brand-dark px-3 py-1 text-sm font-bold disabled:opacity-65 disabled:cursor-not-allowed " +
                                   (selected ? "bg-brand-green text-white" : "bg-brand-cream")}
                                 onClick={() => updateRoute(r.id, {
                                   [field]: (selected ? names.filter(n => n !== tag.name)
@@ -573,11 +681,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
             <button
               type="button"
               className={button}
-              onClick={() => {
-                setDraft(null);
-                setRoutesOpen(false);
-                setError("");
-              }}
+              onClick={() => discardDraft(resetDraft)}
             >
               Cancel
             </button>
@@ -589,6 +693,15 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
 
   return (
     <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
+      {dialog && (
+        <ConfirmDialog {...dialog}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => {
+            const action = dialog.action;
+            setDialog(null);
+            action();
+          }} />
+      )}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl uppercase">Journal</h1>
@@ -636,7 +749,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
         return (
           <article
             key={s.id}
-            className={card + " space-y-3 " + (editing ? "ring-4 ring-[#E8B94A] ring-offset-2 ring-offset-brand-cream" : "")}
+            className={(editing ? goldCard : card) + " space-y-3"}
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -645,7 +758,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                 <p>{[s.outlet, s.duration && s.duration + " min"].filter(Boolean).join(" · ")}</p>
               </div>
               {editing ? (
-                <span className="border-2 border-brand-dark bg-brand-paper px-3 py-2 font-mono text-xs font-bold">
+                <span className="border-2 border-brand-dark bg-[#E8B94A] px-3 py-2 font-mono text-xs font-bold">
                   EDITING SESSION
                 </span>
               ) : (

@@ -1,6 +1,7 @@
 export type Route = {
   id: string;
   routeId?: string; // Stable physical boulder identity; legacy rows fall back to id.
+  editMetadata?: boolean; // Draft-only: user intentionally edited physical route details.
   routeLabel?: string;
   wall?: string;
   grade: string;
