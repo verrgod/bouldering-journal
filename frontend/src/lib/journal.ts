@@ -76,7 +76,7 @@ export function getRouteHistory(sessions: Session[]): RouteLog[] {
     .sort((a, b) =>
       a.session.date.localeCompare(b.session.date) ||
       (a.session.createdAt ?? "").localeCompare(b.session.createdAt ?? "") ||
-      a.index - b.index
+      a.session.id.localeCompare(b.session.id) || a.index - b.index
     );
 
   const attempted = new Set<string>();

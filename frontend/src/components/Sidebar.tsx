@@ -10,6 +10,11 @@ import {
 interface SidebarProps {
   currentPage: string;
   setCurrentPage: (page: string) => void;
+  sends: number;
+  sessionCount: number;
+  email: string;
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
 }
 
 interface NavItem {
@@ -18,7 +23,7 @@ interface NavItem {
   icon: typeof faTableCells;
 }
 
-export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
+export default function Sidebar({ currentPage, setCurrentPage, sends, sessionCount, email, onSignOut, signingOut }: SidebarProps) {
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'DASHBOARD', icon: faTableCells },
     { id: 'journal', label: 'JOURNAL', icon: faBook },
@@ -60,8 +65,16 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
       </div>
 
       {/* Footer */}
-      <div className="font-mono text-xs text-stone-500">
-        66 sends • 31 sessions
+      <div className="space-y-3">
+        <div className="font-mono text-xs text-stone-400">
+          {sends} sends • {sessionCount} sessions
+        </div>
+        <p className="font-mono text-xs text-stone-400 break-all">{email}</p>
+        <button type="button" disabled={signingOut}
+          onClick={() => void onSignOut()}
+          className="w-full border-2 border-stone-500 px-3 py-2 text-left text-sm font-bold uppercase hover:border-white disabled:opacity-50">
+          {signingOut ? "Signing out..." : "Sign out"}
+        </button>
       </div>
     </aside>
   );

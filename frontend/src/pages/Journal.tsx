@@ -4,12 +4,12 @@ import {
   getRouteHistory,
   getRouteCandidates,
   routeIdentity,
-  readSessions,
-  writeSessions,
   resultBadgeClass,
   resultLabel,
 } from "../lib/journal";
 import type { Route, Session } from "../lib/journal";
+import { errorMessage } from "../lib/journalApi";
+import type { Catalogue } from "../lib/journalApi";
 
 const today = () => {
   const d = new Date();
@@ -53,14 +53,22 @@ const input =
 const button =
   "cursor-pointer border-2 border-brand-dark px-4 py-2 font-bold uppercase tracking-wide";
 
-export default function Journal() {
-  const [sessions, setSessions] = useState<Session[]>(readSessions);
+type JournalProps = {
+  sessions: Session[];
+  catalogue: Catalogue;
+  onSave: (session: Session) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+};
+
+export default function Journal({ sessions, catalogue, onSave, onDelete }: JournalProps) {
+  const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Session | null>(null);
   const [error, setError] = useState("");
   const [routesOpen, setRoutesOpen] = useState(false);
   const editingExisting = draft !== null && sessions.some(s => s.id === draft.id);
 
   function openDraft(session: Session, expandRoutes: boolean) {
+    if (busy) return;
     if (draft && draft.id !== session.id && !window.confirm("Discard your unsaved changes?")) return;
     setDraft(session);
     setError("");
@@ -91,9 +99,9 @@ export default function Journal() {
         },
     );
 
-  function saveSession(e: FormEvent<HTMLFormElement>) {
+  async function saveSession(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!draft || !draft.gym.trim()) return;
+    if (busy || !draft || !draft.gym.trim()) return;
 
     const invalidRoute = draft.routes.find(r => {
       if (!r.grade.trim() || !Number.isInteger(r.attempts) || r.attempts < 1) return true;
@@ -135,51 +143,55 @@ export default function Journal() {
       return;
     }
 
-    const updated = withDraft({
-      ...draft,
-      gym: draft.gym.trim(),
-      outlet: draft.outlet.trim(),
-    }).sort((a, b) => b.date.localeCompare(a.date));
-
+    setBusy(true);
+    setError("");
     try {
-      writeSessions(updated);
-      setSessions(updated);
+      await onSave({
+        ...draft,
+        gym: draft.gym.trim(),
+        outlet: draft.outlet.trim(),
+      });
       setDraft(null);
       setRoutesOpen(false);
-      setError("");
-    } catch {
-      setError("Could not save this session. Please try again.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
-  function deleteSession(id: string) {
+  async function deleteSession(id: string) {
+    if (busy) return;
     const confirmed = window.confirm(
       "Delete this session and all its logged attempts? This cannot be undone.",
     );
     if (!confirmed) return;
-
-    const updated = sessions.filter((s) => s.id !== id);
-
+    setBusy(true);
+    setError("");
     try {
-      writeSessions(updated);
-      setSessions(updated);
+      await onDelete(id);
       if (draft?.id === id) {
         setDraft(null);
         setRoutesOpen(false);
       }
-      setError("");
-    } catch {
-      setError("Could not delete this session. Please try again.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
   function renderSessionForm() {
     if (!draft) return null;
+    const selectedGym = catalogue.gyms.find(g => g.name === draft.gym);
+    const outlets = catalogue.outlets.filter(o => o.gym_id === selectedGym?.id);
+    const grades = catalogue.grades.filter(g => g.gym_id === selectedGym?.id);
     return (
         <form className={editingExisting ? "space-y-4 border-t-2 border-brand-dark pt-4" : card + " space-y-4"} onSubmit={saveSession}>
+          <fieldset disabled={busy} className="space-y-4 min-w-0 disabled:opacity-70">
           <h2 className="font-heading text-xl">{editingExisting ? "EDIT SESSION" : "SESSION DETAILS"}</h2>
           <p className="text-xs text-stone-600 font-mono">
-            Enter the gym and outlet to find routes from your previous sessions.
+            Select the gym and outlet to find routes from your previous sessions.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label>
@@ -194,22 +206,27 @@ export default function Journal() {
             </label>
             <label>
               Gym
-              <input
+              <select
                 required
                 className={input}
-                placeholder="Boulder Planet"
                 value={draft.gym}
-                onChange={(e) => setDraft({ ...draft, gym: e.target.value })}
-              />
+                onChange={(e) => setDraft({ ...draft, gym: e.target.value, outlet: "" })}
+              >
+                <option value="">Select gym</option>
+                {catalogue.gyms.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
+              </select>
             </label>
             <label>
               Outlet
-              <input
+              <select
                 className={input}
-                placeholder="Sembawang"
                 value={draft.outlet}
                 onChange={(e) => setDraft({ ...draft, outlet: e.target.value })}
-              />
+                disabled={!selectedGym}
+              >
+                <option value="">Unspecified / no outlet</option>
+                {outlets.map(o => <option key={o.id} value={o.name}>{o.name}</option>)}
+              </select>
             </label>
             <label>
               Duration (min)
@@ -377,6 +394,7 @@ export default function Journal() {
                       ? "First sent " + selected.firstSendDate
                       : "Not yet sent"}{" "}
                     · {selected.totalAttempts ?? "Unknown"} lifetime attempts
+                    <br />Route details and tags are shared across logs of this same boulder.
                   </p>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -385,12 +403,19 @@ export default function Journal() {
                     <input
                       required
                       className={input}
-                      placeholder="7 / Pink / 5 petal"
+                      placeholder="Select or enter an unmapped grade"
+                      list={"grades-" + r.id}
                       value={r.grade}
                       onChange={(e) =>
                         updateRoute(r.id, { grade: e.target.value })
                       }
                     />
+                    <datalist id={"grades-" + r.id}>
+                      {grades.map(g => <option key={g.id} value={g.label} />)}
+                    </datalist>
+                    <p className="text-xs text-stone-600 mt-1">
+                      Unmapped grades are saved as entered, without a V-grade estimate.
+                    </p>
                   </label>
                   <label>
                     Result
@@ -465,28 +490,31 @@ export default function Journal() {
                       }
                     />
                   </label>
-                  <label>
-                    Styles
-                    <input
-                      className={input}
-                      placeholder="Dyno, overhang"
-                      value={r.styles}
-                      onChange={(e) =>
-                        updateRoute(r.id, { styles: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Holds
-                    <input
-                      className={input}
-                      placeholder="Crimp, pinch"
-                      value={r.holds}
-                      onChange={(e) =>
-                        updateRoute(r.id, { holds: e.target.value })
-                      }
-                    />
-                  </label>
+                  {(["style", "hold"] as const).map(category => {
+                    const field = category === "style" ? "styles" : "holds";
+                    const names = r[field].split(",").map(v => v.trim()).filter(Boolean);
+                    return (
+                      <div key={category} className="sm:col-span-2">
+                        <p className="mb-2">{category === "style" ? "Styles" : "Holds"}</p>
+                        <div className="flex flex-wrap gap-2">
+                          {catalogue.tags.filter(t => t.category === category).map(tag => {
+                            const selected = names.includes(tag.name);
+                            return (
+                              <button type="button" key={tag.id} aria-pressed={selected}
+                                className={"border-2 border-brand-dark px-3 py-1 text-sm font-bold " +
+                                  (selected ? "bg-brand-green text-white" : "bg-brand-cream")}
+                                onClick={() => updateRoute(r.id, {
+                                  [field]: (selected ? names.filter(n => n !== tag.name)
+                                    : [...names, tag.name]).join(", "),
+                                })}>
+                                {tag.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
                   <label>
                     Beta video
                     <input
@@ -540,7 +568,7 @@ export default function Journal() {
               type="submit"
               className={button + " bg-brand-green text-white"}
             >
-              Save Session
+              {busy ? "Saving..." : "Save Session"}
             </button>
             <button
               type="button"
@@ -554,6 +582,7 @@ export default function Journal() {
               Cancel
             </button>
           </div>
+        </fieldset>
         </form>
     );
   }
@@ -566,7 +595,8 @@ export default function Journal() {
           <p className="font-mono text-sm">YOUR CLIMBING SESSION LOG</p>
         </div>
         <button
-          className={button + " bg-brand-orange text-white"}
+          className={button + " bg-brand-orange text-white disabled:opacity-50"}
+          disabled={busy}
           onClick={() => openDraft(newSession(), true)}
         >
           + Log Session
@@ -623,6 +653,7 @@ export default function Journal() {
                   <button
                     type="button"
                     className={button + " bg-brand-paper"}
+                    disabled={busy}
                     onClick={() => openDraft(s, false)}
                   >
                     Edit
@@ -630,7 +661,8 @@ export default function Journal() {
                   <button
                     type="button"
                     className={button + " text-red-700 hover:bg-red-100"}
-                    onClick={() => deleteSession(s.id)}
+                    disabled={busy}
+                    onClick={() => void deleteSession(s.id)}
                   >
                     Delete
                   </button>
@@ -667,7 +699,7 @@ export default function Journal() {
                         {resultLabel(r.derivedResult)}
                       </span>
                       <span className="font-mono text-xs">
-                        {r.attempts} attempts
+                        {r.attempts > 0 ? r.attempts + " attempts" : "Unknown attempts"}
                       </span>
                     </div>
                     {(r.routeLabel || r.wall) && (
