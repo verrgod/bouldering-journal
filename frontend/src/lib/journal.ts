@@ -5,6 +5,8 @@ export type Route = {
   routeLabel?: string;
   wall?: string;
   grade: string;
+  lowV?: number | null; // Effective grade estimate returned by route_log_history.
+  highV?: number | null;
   styles: string;
   holds: string;
   attempts: number;

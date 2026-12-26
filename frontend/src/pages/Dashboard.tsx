@@ -5,10 +5,14 @@ import {
   faBolt,
   faCalendarDays,
 } from "@fortawesome/free-solid-svg-icons";
+import { useMemo } from "react";
+import type { Session } from "../lib/journal";
+import { getDashboardAnalytics } from "../lib/analytics";
 import StatCard from "../components/StatCard";
 import DashboardAnalytics from "../components/DashboardAnalytics";
 
-export default function Dashboard() {
+export default function Dashboard({ sessions }: { sessions: Session[] }) {
+  const analytics = useMemo(() => getDashboardAnalytics(sessions), [sessions]);
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -17,47 +21,47 @@ export default function Dashboard() {
   });
 
   return (
-    <div className="p-8 space-y-8">
+    <div className="p-4 md:p-8 space-y-8 min-w-0">
       <div className="flex justify-between items-start border-b-2 border-black pb-4">
         <div>
-          <h1 className="font-heading font-black text-5xl tracking-wide uppercase">
+          <h1 className="font-heading font-black text-3xl md:text-5xl tracking-wide uppercase">
             Dashboard
           </h1>
           <p className="font-mono text-sm text-stone-600 mt-2">{today}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
         <StatCard
           title="TOTAL SENDS"
-          value="153"
+          value={String(analytics.totalSends)}
           bgColor="bg-brand-orange"
           textColor="text-white"
           icon={faMountain}
         />
         <StatCard
           title="FLASHES"
-          value="—"
-          bgColor="bg-brand-green"
-          textColor="text-white"
+          value={String(analytics.flashes)}
+          bgColor="bg-[#E8B94A]"
+          textColor="text-brand-dark"
           icon={faBolt}
         />
         <StatCard
           title="TOTAL SESSIONS"
-          value="59"
+          value={String(analytics.totalSessions)}
           bgColor="bg-brand-paper"
           textColor="text-black"
           icon={faCalendarDays}
         />
         <StatCard
           title="SENDS THIS MONTH"
-          value="—"
+          value={String(analytics.sendsThisMonth)}
           bgColor="bg-brand-paper"
           textColor="text-black"
           icon={faArrowTrendUp}
         />
       </div>
-  <DashboardAnalytics />
+  <DashboardAnalytics sessions={sessions} analytics={analytics} />
   </div>
   );
 }

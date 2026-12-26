@@ -25,13 +25,47 @@ export async function loadCatalogue(): Promise<Catalogue> {
   };
 }
 
+type GradeBandRow = { id: string; low_v: number | null; high_v: number | null };
+
+async function loadEffectiveGradeBands(userId: string) {
+  const rows: GradeBandRow[] = [];
+  // Request smaller pages than the default API cap, so growing histories
+  // never silently lose bands past the first thousand completed logs.
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from("route_log_history")
+      .select("id,low_v,high_v")
+      .eq("user_id", userId)
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = (data ?? []) as GradeBandRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return new Map(rows.map(row => [row.id, row]));
+}
+
 export async function loadJournal(userId: string): Promise<Session[]> {
   const { data, error } = await supabase.rpc("get_journal_sessions", {
     p_expected_user: userId,
   });
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Invalid journal response");
-  return data as Session[];
+  const sessions = data as Session[];
+  if (!sessions.some(session => session.routes.length)) return sessions;
+
+  // Read the database's effective grade bands, not a hardcoded grade table.
+  // This includes user-specific overrides and respects the route's actual FK.
+  const bands = await loadEffectiveGradeBands(userId);
+  return sessions.map(session => ({
+    ...session,
+    routes: session.routes.map(route => ({
+      ...route,
+      lowV: bands.get(route.id)?.low_v ?? null,
+      highV: bands.get(route.id)?.high_v ?? null,
+    })),
+  }));
 }
 
 function parseTags(value: string, category: "style" | "hold", catalogue: Catalogue) {

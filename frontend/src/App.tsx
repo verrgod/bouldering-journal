@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import Sidebar from "./components/Sidebar";
 import Journal from "./pages/Journal";
+import Dashboard from "./pages/Dashboard";
+import Sends from "./pages/Sends";
 import { getRouteHistory } from "./lib/journal";
 import type { Session } from "./lib/journal";
 import {
@@ -16,7 +18,7 @@ type AppProps = {
 };
 
 export default function App({ userId, email, onSignOut, signingOut }: AppProps) {
-  const [currentPage, setCurrentPage] = useState("journal");
+  const [currentPage, setCurrentPage] = useState("dashboard");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,15 +77,10 @@ export default function App({ userId, email, onSignOut, signingOut }: AppProps) 
             </div>
           ) : currentPage === "journal" && catalogue ? (
             <Journal sessions={sessions} catalogue={catalogue} onSave={save} onDelete={remove} />
+          ) : currentPage === "sends" ? (
+            <Sends sessions={sessions} />
           ) : (
-            <div className="p-8 space-y-4">
-              <h1 className="font-heading text-3xl uppercase">
-                {currentPage === "dashboard" ? "Dashboard" : "Sends Log"}
-              </h1>
-              <p>Database integration for this page is next.</p>
-              <button className="border-2 border-brand-dark px-4 py-2 font-bold bg-brand-orange text-white"
-                onClick={() => setCurrentPage("journal")}>Open Journal</button>
-            </div>
+            <Dashboard sessions={sessions} />
           )}
       </main>
     </div>

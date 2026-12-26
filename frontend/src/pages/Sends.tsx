@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { readSessions, getRouteHistory, resultBadgeClass, resultLabel } from "../lib/journal";
+import { useMemo, useState } from "react";
+import { getRouteHistory, resultBadgeClass, resultLabel } from "../lib/journal";
+import type { Session } from "../lib/journal";
+import { formatGradeBand } from "../lib/analytics";
 
 const input = "border-2 border-brand-dark bg-brand-cream px-3 py-2 text-sm";
 
@@ -9,6 +11,7 @@ const card =
 type Filters = {
   gyms: string[];
   grades: string[];
+  vBands: string[];
   styles: string[];
   holds: string[];
 };
@@ -16,6 +19,7 @@ type Filters = {
 const emptyFilters: Filters = {
   gyms: [],
   grades: [],
+  vBands: [],
   styles: [],
   holds: [],
 };
@@ -56,7 +60,7 @@ function FilterGroup({
             aria-pressed={selected.includes(option)}
             onClick={() => onToggle(option)}
           >
-            {option}
+            {title === "Estimated V-grade" ? option.replace(/v(?=[b0-9])/g, "V").replace(/^VB$/i, "VB") : option}
           </button>
         ))}
         {options.length === 0 && <p className="text-sm">No options yet.</p>}
@@ -65,8 +69,7 @@ function FilterGroup({
   );
 }
 
-export default function Sends() {
-  const [sessions, setSessions] = useState(readSessions);
+export default function Sends({ sessions }: { sessions: Session[] }) {
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -82,23 +85,16 @@ export default function Sends() {
   const [result, setResult] = useState("all");
   const [sort, setSort] = useState("newest");
 
-  useEffect(() => {
-    const sync = () => setSessions(readSessions());
-    window.addEventListener("storage", sync);
-    window.addEventListener("focus", sync);
-    return () => {
-      window.removeEventListener("storage", sync);
-      window.removeEventListener("focus", sync);
-    };
-  }, []);
-
   // Derive results from the complete chronological history before filtering.
-  const sends = getRouteHistory(sessions).filter(log => log.derivedResult !== "project");
+  const sends = useMemo(() =>
+    getRouteHistory(sessions).filter(log => log.derivedResult !== "project").reverse(),
+    [sessions]);
   const uniqueSends = sends.filter(log => log.derivedResult !== "repeat");
 
   const options: Record<keyof Filters, string[]> = {
     gyms: unique(sends.map((s) => s.gym)),
     grades: unique(sends.map((s) => s.grade)),
+    vBands: unique(sends.map((s) => formatGradeBand(s))),
     styles: unique(sends.flatMap((s) => tags(s.styles))),
     holds: unique(sends.flatMap((s) => tags(s.holds))),
   };
@@ -116,6 +112,9 @@ export default function Sends() {
       (s) =>
         !filters.grades.length || filters.grades.includes(normalize(s.grade)),
     )
+    .filter((s) =>
+      !filters.vBands.length || filters.vBands.includes(normalize(formatGradeBand(s))),
+    )
     .filter(
       (s) =>
         !filters.styles.length ||
@@ -131,16 +130,13 @@ export default function Sends() {
         result === "all" || s.derivedResult === result,
     )
     .filter((s) =>
-      [s.date, s.gym, s.outlet, s.grade, s.routeLabel, s.wall, s.styles, s.holds, s.notes]
+      [s.date, s.gym, s.outlet, s.grade, formatGradeBand(s), s.routeLabel, s.wall, s.styles, s.holds, s.notes]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
     )
-    .sort((a, b) =>
-      sort === "newest"
-        ? b.date.localeCompare(a.date)
-        : a.date.localeCompare(b.date),
-    );
+    ;
+  if (sort === "oldest") filtered.reverse();
 
   return (
     <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
@@ -237,6 +233,7 @@ export default function Sends() {
                 [
                   ["gyms", "Gym"],
                   ["grades", "Gym grade"],
+                  ["vBands", "Estimated V-grade"],
                   ["styles", "Climbing style"],
                   ["holds", "Hold type"],
                 ] as const
@@ -291,16 +288,19 @@ export default function Sends() {
                     <p className="text-sm">{s.outlet || "—"}</p>
                   </div>
 
-                  <span className="border-2 border-brand-dark bg-brand-cream px-3 py-1 font-heading text-lg">
-                    {s.grade}
-                  </span>
+                  <div className="text-right">
+                    <span className="inline-block border-2 border-brand-dark bg-brand-cream px-3 py-1 font-heading text-lg">
+                      {s.grade}
+                    </span>
+                    <p className="font-mono text-xs mt-1 text-stone-600">{formatGradeBand(s)}</p>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 border-t border-brand-dark/30 pt-3">
                   <span className={resultBadgeClass(s.derivedResult)}>{resultLabel(s.derivedResult)}</span>
 
                   <span className="font-mono text-xs">
-                    {s.attempts} {s.attempts === 1 ? "attempt" : "attempts"}
+                    {s.attempts > 0 ? s.attempts + (s.attempts === 1 ? " attempt" : " attempts") : "Unknown attempts"}
                   </span>
                 </div>
 
@@ -390,10 +390,11 @@ export default function Sends() {
                     <span className="inline-block whitespace-nowrap border-2 border-brand-dark bg-brand-cream px-2 py-1 font-mono font-bold">
                       {s.grade}
                     </span>
+                    <p className="text-xs font-mono text-stone-600 mt-1">{formatGradeBand(s)}</p>
                   </td>
                   <td className="px-4 py-3">{s.styles || "—"}</td>
                   <td className="px-4 py-3">{s.holds || "—"}</td>
-                  <td className="px-4 py-3 font-mono">{s.attempts}</td>
+                  <td className="px-4 py-3 font-mono">{s.attempts > 0 ? s.attempts : "—"}</td>
                   <td className="px-4 py-3">
                     <span className={resultBadgeClass(s.derivedResult)}>{resultLabel(s.derivedResult)}</span>
                   </td>

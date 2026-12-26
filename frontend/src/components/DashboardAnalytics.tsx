@@ -1,6 +1,10 @@
 // components/DashboardAnalytics.tsx
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import type { Session } from "../lib/journal";
+import { resultBadgeClass, resultLabel } from "../lib/journal";
+import { monthlyVolume, RANGE_MONTHS, formatGradeBand } from "../lib/analytics";
+import type { DashboardData, Range, RadarMode } from "../lib/analytics";
 import {
   ResponsiveContainer,
   BarChart,
@@ -19,106 +23,7 @@ import {
 
 const ORANGE = "var(--color-brand-orange)";
 const GREEN = "var(--color-brand-green)";
-const GOLD = "var(--color-brand-gold)";
-
-// Snapshot from All Things Bouldering, December 2026.
-const monthlyRows: [string, number, number, number][] = [
-  ["Jun 25", 1, 0, 0],
-  ["Jul 25", 5, 1, 0],
-  ["Aug 25", 5, 1, 2],
-  ["Sep 25", 6, 1, 4],
-  ["Oct 25", 0, 0, 2],
-  ["Nov 25", 10, 2, 4],
-  ["Dec 25", 4, 0, 3],
-  ["Jan 26", 0, 0, 1],
-  ["Feb 26", 4, 2, 1],
-  ["Mar 26", 0, 0, 0],
-  ["Apr 26", 7, 4, 3],
-  ["May 26", 8, 4, 5],
-  ["Jun 26", 22, 3, 7],
-  ["Jul 26", 23, 4, 6],
-  ["Aug 26", 14, 4, 7],
-  ["Sep 26", 15, 6, 5],
-  ["Oct 26", 9, 5, 3],
-  ["Nov 26", 16, 6, 4],
-  ["Dec 26", 4, 2, 2],
-];
-
-const monthly = monthlyRows.map(([month, sends, flashes, sessions]) => ({
-  month,
-  sends,
-  regularSends: sends - flashes,
-  flashes,
-  sessions,
-}));
-
-const grades = [
-  { grade: "V2–V3", sends: 2 },
-  { grade: "V3–V4", sends: 24 },
-  { grade: "V3–V5", sends: 42 },
-  { grade: "V4–V5", sends: 73 },
-  { grade: "V4–V6", sends: 2 },
-  { grade: "V5–V6", sends: 3 },
-  { grade: "V5–V7", sends: 1 },
-  { grade: "Unrated", sends: 6 },
-];
-
-// Prototype style mapping from existing route tags.
-const stylePoints = [
-  { style: "Slab / balance", top100: 41.5, all: 249.4 },
-  { style: "Overhang", top100: 22.8, all: 144.8 },
-  { style: "Dyno / dynamic", top100: 22.4, all: 132.6 },
-  { style: "Coordination", top100: 8.8, all: 63.3 },
-  { style: "Technical", top100: 12.3, all: 111.7 },
-  { style: "Compression / tension", top100: 1.6, all: 2.8 },
-];
-
-const recentSends = [
-  {
-    date: "18 Dec",
-    gym: "The Climb · Yeonnam",
-    grade: "Pink (7)",
-    band: "V4–V6",
-    attempts: "2 att",
-    style: "Dyno, overhang",
-  },
-  {
-    date: "10 Dec",
-    gym: "Boulder Planet · Sembawang",
-    grade: "7",
-    band: "V4–V5",
-    attempts: "2 att",
-    style: "Dyno",
-  },
-  {
-    date: "10 Dec",
-    gym: "Boulder Planet · Sembawang",
-    grade: "Comp wall",
-    band: "Unrated",
-    attempts: "Flash",
-    style: "Overhang, crimp",
-  },
-  {
-    date: "10 Dec",
-    gym: "Boulder Planet · Sembawang",
-    grade: "6",
-    band: "V3–V5",
-    attempts: "Flash",
-    style: "Overhang",
-  },
-  {
-    date: "29 Nov",
-    gym: "Boulder Movement · Bugis",
-    grade: "5 petal",
-    band: "V4–V5",
-    attempts: "Flash",
-    style: "Pinch, slab",
-  },
-];
-
-const ranges = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, ALL: Infinity };
-type Range = keyof typeof ranges;
-type RadarMode = "top100" | "all";
+const GOLD = "var(--color-brand-gold, #E8B94A)";
 
 function Panel({
   title,
@@ -160,21 +65,23 @@ function FilterButton({
   );
 }
 
-export default function DashboardAnalytics() {
+export default function DashboardAnalytics({ sessions, analytics }: { sessions: Session[]; analytics: DashboardData }) {
   const [range, setRange] = useState<Range>("6M");
   const [mode, setMode] = useState<RadarMode>("top100");
-
-  const monthlyData = range === "ALL" ? monthly : monthly.slice(-ranges[range]);
-
-  const peak = Math.max(1, ...stylePoints.map((row) => row[mode]));
-  const radarData = stylePoints.map((row) => ({
+  const monthlyData = useMemo(() =>
+    monthlyVolume(sessions, analytics.firstSends, range),
+    [sessions, analytics.firstSends, range]);
+  const grades = analytics.grades;
+  const peak = Math.max(0, ...analytics.stylePoints.map(row => row[mode]));
+  const radarData = analytics.stylePoints.map(row => ({
     style: row.style,
-    score: Math.round((row[mode] / peak) * 100),
+    score: peak > 0 ? Math.round((row[mode] / peak) * 100) : 0,
+    points: row[mode],
   }));
-
-  const ranked = [...radarData].sort((a, b) => b.score - a.score);
-  const strengths = ranked.slice(0, 2);
-  const weaknesses = ranked.slice(-2).reverse();
+  const ranked = [...radarData].sort((a, b) => b.points - a.points);
+  const strengths = ranked.filter(row => row.points > 0).slice(0, 2);
+  const weaknesses = peak > 0 ? [...ranked].reverse().slice(0, 2) : [];
+  const recentSends = analytics.recent;
 
   return (
     <>
@@ -208,7 +115,7 @@ export default function DashboardAnalytics() {
           </div>
 
           <div className="flex flex-wrap justify-center gap-2 mt-4">
-            {(Object.keys(ranges) as Range[]).map((item) => (
+            {(Object.keys(RANGE_MONTHS) as Range[]).map((item) => (
               <FilterButton
                 key={item}
                 active={range === item}
@@ -224,7 +131,12 @@ export default function DashboardAnalytics() {
           <p className="font-mono text-xs text-stone-600 mb-3">
             Estimated V-grade bands
           </p>
-          <div className="h-[280px]">
+          {grades.length === 0 ? (
+            <div className="h-[280px] flex items-center justify-center text-sm font-mono text-stone-600">
+              Log a send to see your grade distribution.
+            </div>
+          ) : (
+          <div style={{ height: Math.max(280, grades.length * 29) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={grades} layout="vertical">
                 <XAxis type="number" allowDecimals={false} />
@@ -235,18 +147,27 @@ export default function DashboardAnalytics() {
                   tick={{ fontSize: 11 }}
                 />
                 <Tooltip />
-                <Bar dataKey="sends" fill={ORANGE} />
+                <Bar dataKey="sends" name="Unique sends" fill={ORANGE} />
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </Panel>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Panel title="Climbing style graph" className="lg:col-span-2">
           <p className="font-mono text-xs text-stone-600 mb-4">
-            Difficulty-weighted sends relative to your most represented style.
+            Difficulty-weighted unique sends relative to your most represented style.
+            Multi-style routes split their points across matching styles.
           </p>
+          <p className="font-mono text-xs text-stone-600 mb-2">
+            {mode === "top100"
+              ? analytics.top100Count + " rated routes · " + analytics.top100Points.toFixed(1) + " weighted points"
+              : analytics.ratedCount + " rated routes"}
+            {" · "}{mode === "top100" ? analytics.taggedTop100 : analytics.taggedRated} style-tagged
+          </p>
+          {peak > 0 ? (
           <div className="h-[360px] md:h-[455px]">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart
@@ -268,7 +189,12 @@ export default function DashboardAnalytics() {
               </RadarChart>
             </ResponsiveContainer>
           </div>
-          <div className="flex justify-center gap-2 mt-4">
+          ) : (
+            <div className="h-[360px] md:h-[455px] flex items-center justify-center text-center font-mono text-sm text-stone-600">
+              Log rated, style-tagged sends to build your climbing profile.
+            </div>
+          )}
+          <div className="flex flex-wrap justify-center gap-2 mt-4">
             <FilterButton
               active={mode === "top100"}
               onClick={() => setMode("top100")}
@@ -300,6 +226,12 @@ export default function DashboardAnalytics() {
               <h4 className="font-heading font-bold text-sm mb-3">
                 {group.title}
               </h4>
+              {group.items.length === 0 && (
+                <p className="font-mono text-sm">Not enough weighted data yet.</p>
+              )}
+              {group.title === "WEAKNESSES" && group.items.length > 0 && (
+                <p className="text-xs font-mono opacity-90 mb-2">Lower recorded exposure, not a skill rating.</p>
+              )}
               {group.items.map((row) => (
                 <div
                   key={row.style}
@@ -314,26 +246,24 @@ export default function DashboardAnalytics() {
 
           <Panel title="Recent sends">
             <div className="space-y-3 font-mono text-xs">
-              {recentSends.map((send, i) => (
-                <div
-                  key={i}
-                  className="border-b border-stone-300 pb-2 last:border-b-0"
-                >
+              {recentSends.length === 0 && <p>No sends logged yet.</p>}
+              {recentSends.map((send) => (
+                <div key={send.id}
+                  className="border-b border-stone-300 pb-2 last:border-b-0">
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold">
-                      {send.grade} · {send.band}
+                      {send.grade} · {formatGradeBand(send)}
                     </span>
                     <span className="whitespace-nowrap text-stone-500">
-                      {send.date}
+                      {new Date(send.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                     </span>
                   </div>
-                  <p className="text-stone-600 mt-1">{send.gym}</p>
-                  <p className="mt-1">{send.style}</p>
-                  <span
-                    className={`inline-block mt-1 px-2 py-0.5 border border-black font-bold ${send.attempts === "Flash" ? "bg-brand-green text-white" : "bg-brand-paper"}`}
-                  >
-                    {send.attempts}
-                  </span>
+                  <p className="text-stone-600 mt-1">{[send.gym, send.outlet].filter(Boolean).join(" · ")}</p>
+                  <p className="mt-1">{[send.styles, send.holds].filter(Boolean).join(" · ") || "Untagged"}</p>
+                  <div className="flex flex-wrap items-center mt-1 gap-2">
+                    <span className={resultBadgeClass(send.derivedResult)}>{resultLabel(send.derivedResult)}</span>
+                    <span>{send.attempts > 0 ? send.attempts + " att" : "Unknown attempts"}</span>
+                  </div>
                 </div>
               ))}
             </div>
