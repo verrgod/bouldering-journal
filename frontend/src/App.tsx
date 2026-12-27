@@ -63,11 +63,11 @@ export default function App({ userId, email, onSignOut, signingOut }: AppProps) 
     .filter(log => log.derivedResult === "send" || log.derivedResult === "flash").length;
 
   return (
-    <div className="flex w-screen min-h-screen bg-brand-paper text-brand-dark">
+    <div className="flex flex-col lg:flex-row w-full min-h-svh bg-brand-paper text-brand-dark">
       <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage}
         sends={sends} sessionCount={sessions.length} email={email}
         onSignOut={onSignOut} signingOut={signingOut} />
-      <main className="flex-1 w-full min-w-0 overflow-y-auto">
+      <main className="flex-1 w-full min-w-0">
         {loading ? <p className="p-8 font-mono">Loading your journal...</p> :
           error ? (
             <div className="p-8 space-y-3">

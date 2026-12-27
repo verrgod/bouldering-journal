@@ -21,17 +21,17 @@ export default function Dashboard({ sessions }: { sessions: Session[] }) {
   });
 
   return (
-    <div className="p-4 md:p-8 space-y-8 min-w-0">
+    <div className="p-3 sm:p-4 md:p-8 space-y-5 md:space-y-8 min-w-0">
       <div className="flex justify-between items-start border-b-2 border-black pb-4">
         <div>
-          <h1 className="font-heading font-black text-3xl md:text-5xl tracking-wide uppercase">
+          <h1 className="font-heading font-black text-2xl sm:text-3xl md:text-5xl tracking-wide uppercase">
             Dashboard
           </h1>
           <p className="font-mono text-sm text-stone-600 mt-2">{today}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-6">
         <StatCard
           title="UNIQUE SENDS"
           value={String(analytics.totalSends)}

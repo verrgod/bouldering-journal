@@ -36,9 +36,9 @@ function Panel({
 }) {
   return (
     <section
-      className={`min-w-0 bg-brand-cream border-2 border-black p-5 shadow-brutal ${className}`}
+      className={`min-w-0 bg-brand-cream border-2 border-black p-3 md:p-5 shadow-brutal ${className}`}
     >
-      <h3 className="font-heading font-bold text-lg mb-4 uppercase">{title}</h3>
+      <h3 className="font-heading font-bold text-base sm:text-lg mb-3 md:mb-4 uppercase">{title}</h3>
       {children}
     </section>
   );
@@ -85,16 +85,17 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Panel title="Monthly volume" className="lg:col-span-2">
-          <div className="h-[270px]">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-6">
+        <Panel title="Monthly volume" className="xl:col-span-2">
+          <div className="overflow-x-auto">
+             <div className="h-[280px] md:h-[300px]" style={{ minWidth: monthlyData.length > 6 ? monthlyData.length * 40 + 40 : undefined }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyData}>
+              <BarChart data={monthlyData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 10 }} minTickGap={2} />
+                <YAxis width={34} tick={{ fontSize: 11 }} allowDecimals={false} />
                 <Tooltip />
-                <Legend />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar
                   dataKey="regularSends"
                   name="Other sends"
@@ -112,6 +113,7 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
                 <Bar dataKey="sessions" name="Sessions" fill={GREEN} />
               </BarChart>
             </ResponsiveContainer>
+             </div>
           </div>
 
           <div className="flex flex-wrap justify-center gap-2 mt-4">
@@ -138,8 +140,8 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
           ) : (
           <div style={{ height: Math.max(280, grades.length * 29) }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={grades} layout="vertical">
-                <XAxis type="number" allowDecimals={false} />
+              <BarChart data={grades} layout="vertical" margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
                 <YAxis
                   type="category"
                   dataKey="grade"
@@ -155,8 +157,8 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Panel title="Climbing style graph" className="lg:col-span-2">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 md:gap-6">
+        <Panel title="Climbing style graph" className="xl:col-span-2">
           <p className="font-mono text-xs text-stone-600 mb-4">
             Difficulty-weighted unique sends relative to your most represented style.
             Multi-style routes split their points across matching styles.
@@ -168,16 +170,26 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
             {" · "}{mode === "top100" ? analytics.taggedTop100 : analytics.taggedRated} style-tagged
           </p>
           {peak > 0 ? (
-          <div className="h-[360px] md:h-[455px]">
+          <div className="h-[270px] sm:h-[330px] md:h-[455px]">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart
                 data={radarData}
-                outerRadius="78%"
-                margin={{ top: 20, right: 40, bottom: 20, left: 40 }}
+                outerRadius="90%"
+                margin={{ top: 25, right: 46, bottom: 25, left: 46 }}
               >
                 <PolarGrid />
-                <PolarAngleAxis dataKey="style" tick={{ fontSize: 12 }} />
-                <PolarRadiusAxis domain={[0, 100]} tickCount={5} />
+                <PolarAngleAxis dataKey="style" tick={(props) => {
+                  const { x, y, textAnchor, payload } = props;
+                  const lines = String(payload.value).split(" / ");
+                  return (
+                    <text x={x} y={y} textAnchor={textAnchor} fill="currentColor" fontSize={11}>
+                      {lines.map((line, index) => (
+                        <tspan key={line} x={x} dy={index === 0 ? (lines.length > 1 ? "-0.4em" : "0.3em") : "1.15em"}>{line}</tspan>
+                      ))}
+                    </text>
+                  );
+                }} />
+                <PolarRadiusAxis angle={90} domain={[0, 100]} tickCount={5} axisLine={false} tickFormatter={(value) => value === 100 ? "" : String(value)} tick={{ fontSize: 10, fill: "#70665a" }} />
                 <Radar
                   dataKey="score"
                   name="Relative score"
@@ -190,7 +202,7 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
             </ResponsiveContainer>
           </div>
           ) : (
-            <div className="h-[360px] md:h-[455px] flex items-center justify-center text-center font-mono text-sm text-stone-600">
+            <div className="h-[270px] sm:h-[330px] md:h-[455px] flex items-center justify-center text-center font-mono text-sm text-stone-600">
               Log rated, style-tagged sends to build your climbing profile.
             </div>
           )}
@@ -221,7 +233,7 @@ export default function DashboardAnalytics({ sessions, analytics }: { sessions: 
           ].map((group) => (
             <section
               key={group.title}
-              className={`${group.color} text-white border-2 border-black p-5 shadow-brutal`}
+              className={`${group.color} text-white border-2 border-black p-3 md:p-5 shadow-brutal`}
             >
               <h4 className="font-heading font-bold text-sm mb-3">
                 {group.title}
