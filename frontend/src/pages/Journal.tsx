@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   getRouteHistory,
@@ -59,6 +59,20 @@ const goldCard = cardBase + " bg-[#F9E8B5]";
 const button =
   "cursor-pointer border-2 border-brand-dark px-4 py-2 font-bold uppercase tracking-wide";
 
+type JournalView = "compact" | "detailed" | "large";
+const viewOptions: { value: JournalView; label: string }[] = [
+  { value: "compact", label: "Compact" },
+  { value: "detailed", label: "Detailed" },
+  { value: "large", label: "Large cards" },
+];
+const viewKey = "bouldering-journal:view";
+function getSavedView(): JournalView {
+  try {
+    const saved = localStorage.getItem(viewKey);
+    return saved === "compact" || saved === "large" ? saved : "detailed";
+  } catch { return "detailed"; }
+}
+
 type JournalProps = {
   sessions: Session[];
   catalogue: Catalogue;
@@ -68,6 +82,31 @@ type JournalProps = {
 
 export default function Journal({ sessions, catalogue, onSave, onDelete }: JournalProps) {
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<JournalView>(getSavedView);
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
+  const bringIntoView = (id: string) => setFocusRequest({ id });
+
+  // Run after the DOM reflects the requested action, not on every field change.
+  // The next frame also lets a confirmation dialog finish restoring its focus.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(focusRequest.id);
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({
+        block: "start",
+        inline: "nearest",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest]);
+
+  function chooseView(next: JournalView) {
+    setView(next);
+    try { localStorage.setItem(viewKey, next); } catch { /* preference only */ }
+  }
   const [draft, setDraft] = useState<Session | null>(null);
   const [error, setError] = useState("");
   const [routesOpen, setRoutesOpen] = useState(false);
@@ -95,6 +134,15 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     setError("");
   }
 
+  function cancelDraft() {
+    if (!draft) return;
+    const target = editingExisting ? "journal-session-" + draft.id : "journal-add-session";
+    discardDraft(() => {
+      resetDraft();
+      bringIntoView(target);
+    });
+  }
+
   function discardDraft(action: () => void) {
     if (!dirty) { action(); return; }
     setDialog({
@@ -117,6 +165,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
       setRoutesOpen(expandRoutes);
       setUnlocked(new Set());
       setCustomGrades(new Set());
+      bringIntoView("journal-form-" + session.id);
     };
     if (draft && draft.id !== session.id) discardDraft(open);
     else open();
@@ -169,6 +218,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     });
     if (invalidRoute) {
       setRoutesOpen(true);
+      bringIntoView("journal-route-" + invalidRoute.id);
       setError("Each route needs a grade, a valid number of attempts if known, and a valid HTTP(S) video link if provided.");
       return;
     }
@@ -206,6 +256,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
         outlet: draft.outlet.trim(),
       });
       resetDraft();
+      bringIntoView("journal-session-" + draft.id);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -237,6 +288,13 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     }
   }
 
+  function addRoute() {
+    if (!draft) return;
+    const route = newRoute();
+    setDraft({ ...draft, routes: [...draft.routes, route] });
+    bringIntoView("journal-route-" + route.id);
+  }
+
   function renderSessionForm() {
     if (!draft) return null;
     const selectedGym = catalogue.gyms.find(g => g.name === draft.gym);
@@ -245,7 +303,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
     return (
         <form className={editingExisting ? "space-y-4 border-t-2 border-brand-dark pt-4" : card + " space-y-4"} onSubmit={saveSession}>
           <fieldset disabled={busy} className="space-y-4 min-w-0 disabled:opacity-70">
-          <h2 className="font-heading text-xl">{editingExisting ? "EDIT SESSION" : "SESSION DETAILS"}</h2>
+          <h2 id={"journal-form-" + draft.id} tabIndex={-1} className="journal-focus-target font-heading text-xl">{editingExisting ? "EDIT SESSION" : "SESSION DETAILS"}</h2>
           <p className="text-xs text-stone-600 font-mono">
             Select the gym and outlet to find routes from your previous sessions.
           </p>
@@ -309,13 +367,18 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
           </label>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 pt-4">
-            <h3 className="font-bold uppercase">Routes ({draft.routes.length})</h3>
+            <h3 id={"journal-routes-" + draft.id} tabIndex={-1} className="journal-focus-target font-bold uppercase">Routes ({draft.routes.length})</h3>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 className={button + " bg-brand-paper"}
                 aria-expanded={routesOpen}
-                onClick={() => setRoutesOpen(open => !open)}
+                onClick={() => {
+                  const next = !routesOpen;
+                  setRoutesOpen(next);
+                  if (next) bringIntoView(draft.routes.length ? "journal-route-" + draft.routes[0].id : "journal-routes-" + draft.id);
+                  else bringIntoView("journal-routes-" + draft.id);
+                }}
               >
                 {routesOpen ? "Hide routes" : editingExisting ? "Edit routes" : "Show routes"}
               </button>
@@ -323,7 +386,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                 <button
                   type="button"
                   className={button + " bg-brand-paper"}
-                  onClick={() => setDraft({ ...draft, routes: [...draft.routes, newRoute()] })}
+                  onClick={addRoute}
                 >
                   + Add Route
                 </button>
@@ -364,16 +427,16 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                 className="space-y-3 border-2 border-brand-dark bg-brand-paper p-3"
               >
                 <div className="flex justify-between">
-                  <span className="font-mono">ROUTE {i + 1}</span>
+                  <h4 id={"journal-route-" + r.id} tabIndex={-1} className="journal-focus-target font-mono">ROUTE {i + 1}</h4>
                   <button
                     type="button"
                     className="font-bold underline"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        routes: draft.routes.filter((x) => x.id !== r.id),
-                      })
-                    }
+                    onClick={() => {
+                      const remaining = draft.routes.filter(x => x.id !== r.id);
+                      const next = remaining[Math.min(i, remaining.length - 1)];
+                      setDraft({ ...draft, routes: remaining });
+                      bringIntoView(next ? "journal-route-" + next.id : "journal-routes-" + draft.id);
+                    }}
                   >
                     Remove
                   </button>
@@ -470,7 +533,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                           message: "Changing this boulder's grade, label, wall or tags changes its details in every session where it was logged.",
                           confirmLabel: "Unlock details",
                           tone: "warning",
-                          action: () => setMembership(setUnlocked, r.id, true),
+                          action: () => { setMembership(setUnlocked, r.id, true); bringIntoView("journal-route-" + r.id); },
                         })}>
                         Edit shared details
                       </button>
@@ -666,6 +729,11 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
               </div>
             );
           })}
+              {draft.routes.length > 0 && (
+                <button type="button" onClick={addRoute} className={button + " bg-brand-paper"}>
+                  + Add Another Route
+                </button>
+              )}
             </div>
           )}
 
@@ -685,7 +753,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
             <button
               type="button"
               className={button}
-              onClick={() => discardDraft(resetDraft)}
+              onClick={cancelDraft}
             >
               Cancel
             </button>
@@ -712,7 +780,8 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
           <p className="font-mono text-sm">YOUR CLIMBING SESSION LOG</p>
         </div>
         <button
-          className={button + " bg-brand-orange text-white disabled:opacity-50"}
+          id="journal-add-session"
+          className={button + " journal-focus-target bg-brand-orange text-white disabled:opacity-50"}
           disabled={busy}
           onClick={() => openDraft(newSession(), true)}
         >
@@ -723,7 +792,19 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
       {draft && !editingExisting && renderSessionForm()}
 
 
-      <h2 className="font-heading text-xl">SESSION HISTORY ({sessions.length})</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-heading text-xl">SESSION HISTORY ({sessions.length})</h2>
+        <div role="group" aria-label="Journal view" className="flex flex-wrap gap-1 border-2 border-brand-dark bg-brand-paper p-1">
+          {viewOptions.map(option => (
+            <button key={option.value} type="button" aria-pressed={view === option.value}
+              onClick={() => chooseView(option.value)}
+              className={"border-2 px-2.5 py-1.5 text-xs font-bold uppercase " +
+                (view === option.value ? "border-brand-dark bg-brand-dark text-brand-cream" : "border-transparent hover:border-brand-dark")}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
       {!draft && error && <p role="alert" className="text-red-700">{error}</p>}
 
       {sessions.length === 0 && (
@@ -733,6 +814,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
         </div>
       )}
 
+      <div className={view === "large" ? "grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 items-start" : view === "compact" ? "space-y-2" : "space-y-6"}>
       {sessions.map((s) => {
         const editing = draft?.id === s.id;
         const logs = history.filter((log) => log.sessionId === s.id);
@@ -753,13 +835,15 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
         return (
           <article
             key={s.id}
-            className={(editing ? goldCard : card) + " space-y-3"}
+            className={editing ? goldCard + " min-w-0 space-y-3 sm:col-span-full" :
+              view === "compact" ? "min-w-0 border-2 border-brand-dark bg-brand-cream p-3 space-y-2" :
+              card + " min-w-0 space-y-3"}
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
+              <div className={"min-w-0 break-words " + (view === "compact" && !editing ? "flex flex-wrap items-baseline gap-x-3 gap-y-1" : "")}>
                 <p className="font-mono text-sm">{s.date}</p>
-                <h3 className="font-heading text-xl uppercase">{s.gym}</h3>
-                <p>{[s.outlet, s.duration && s.duration + " min"].filter(Boolean).join(" · ")}</p>
+                <h3 id={"journal-session-" + s.id} tabIndex={-1} className={"journal-focus-target font-heading uppercase " + (view === "compact" && !editing ? "text-base" : "text-xl")}>{s.gym}</h3>
+                <p className={view === "compact" && !editing ? "text-sm" : ""}>{[s.outlet, s.duration && s.duration + " min"].filter(Boolean).join(" · ")}</p>
               </div>
               {editing ? (
                 <span className="border-2 border-brand-dark bg-[#E8B94A] px-3 py-2 font-mono text-xs font-bold">
@@ -769,7 +853,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    className={button + " bg-brand-paper"}
+                    className={button + " bg-brand-paper " + (view === "compact" ? "text-xs !px-2 !py-1" : "")}
                     disabled={busy}
                     onClick={() => openDraft(s, false)}
                   >
@@ -777,7 +861,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
                   </button>
                   <button
                     type="button"
-                    className={button + " text-red-700 hover:bg-red-100"}
+                    className={button + " text-red-700 hover:bg-red-100 " + (view === "compact" ? "text-xs !px-2 !py-1" : "")}
                     disabled={busy}
                     onClick={() => void deleteSession(s.id)}
                   >
@@ -789,8 +873,14 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
 
             {editing ? renderSessionForm() : (
               <>
-            <div className="flex flex-wrap gap-3 font-mono text-sm font-bold">
-              <span className="text-brand-orange">{sends} SENDS</span>
+            {view === "large" && (
+              <div className="border-y border-brand-dark/30 py-3">
+                <p className="font-heading text-4xl text-brand-orange">{sends}</p>
+                <p className="font-mono text-xs font-bold uppercase">Unique sends</p>
+              </div>
+            )}
+            <div className={"flex flex-wrap gap-3 font-mono font-bold " + (view === "compact" ? "text-xs" : "text-sm")}>
+              {view !== "large" && <span className="text-brand-orange">{sends} SENDS</span>}
               <span>{flashes} FLASHES</span>
               {repeats > 0 && (
                 <span className="text-[#486A84]">{repeats} REPEATS</span>
@@ -798,13 +888,14 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
               <span>{projects} PROJECTS</span>
             </div>
 
-            {s.notes && <p>{s.notes}</p>}
+            {view !== "compact" && s.notes && <p className="break-words">{s.notes}</p>}
 
             <details>
               <summary className="cursor-pointer font-bold">
-                View routes ({s.routes.length})
+                {view === "compact" ? "Session details" : "View routes"} ({s.routes.length})
               </summary>
               <div className="mt-3 space-y-2">
+                {view === "compact" && s.notes && <p className="break-words text-sm">{s.notes}</p>}
                 {logs.map((r) => (
                   <div
                     key={r.id}
@@ -847,6 +938,7 @@ export default function Journal({ sessions, catalogue, onSave, onDelete }: Journ
           </article>
         );
       })}
+      </div>
     </main>
   );
 }

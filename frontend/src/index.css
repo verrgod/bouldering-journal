@@ -32,11 +32,11 @@
     cursor: default;
   }
 
-  button:not(:disabled), a[href] {
+  button:not(:disabled), select:not(:disabled), a[href] {
     cursor: pointer;
   }
 
-  button:disabled {
+  button:disabled, select:disabled {
     cursor: not-allowed;
   }
 
@@ -53,4 +53,11 @@
     min-height: 100svh;
     display: flex;
   }
+}
+/* Scroll targets clear the sticky navigation on mobile. */
+.journal-focus-target {
+  scroll-margin-top: 5.5rem;
+}
+@media (min-width: 64rem) {
+  .journal-focus-target { scroll-margin-top: 1.5rem; }
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { getRouteHistory, resultBadgeClass, resultLabel } from "../lib/journal";
 import type { Session } from "../lib/journal";
-import { formatGradeBand } from "../lib/analytics";
+import { formatGradeBand, gradeMidpoint } from "../lib/analytics";
 
 const input = "border-2 border-brand-dark bg-brand-cream px-3 py-2 text-sm";
 
@@ -137,6 +137,17 @@ export default function Sends({ sessions }: { sessions: Session[] }) {
     )
     ;
   if (sort === "oldest") filtered.reverse();
+  else if (sort === "hardest" || sort === "easiest") {
+    // Match the dashboard's numeric V-band midpoint. Stable ties stay newest-first.
+    // Unrated routes come last in either direction, not artificially easiest.
+    filtered.sort((a, b) => {
+      const aGrade = gradeMidpoint(a);
+      const bGrade = gradeMidpoint(b);
+      if (aGrade === null) return bGrade === null ? 0 : 1;
+      if (bGrade === null) return -1;
+      return sort === "hardest" ? bGrade - aGrade : aGrade - bGrade;
+    });
+  }
 
   return (
     <main className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
@@ -148,7 +159,7 @@ export default function Sends({ sessions }: { sessions: Session[] }) {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           {
-            label: "Total Sends",
+            label: "Unique Sends",
             value: uniqueSends.length,
             color: "text-brand-orange",
           },
@@ -189,6 +200,8 @@ export default function Sends({ sessions }: { sessions: Session[] }) {
             >
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
+              <option value="hardest">Hardest first</option>
+              <option value="easiest">Easiest first</option>
             </select>
 
             <button
@@ -273,6 +286,7 @@ export default function Sends({ sessions }: { sessions: Session[] }) {
 
           <p className="font-mono text-xs uppercase">
             {filtered.length} of {sends.length} completed ascents
+            {(sort === "hardest" || sort === "easiest") && " · Estimated V-grade midpoint · Unrated last"}
           </p>
         </div>
           <div className="grid gap-3 p-4 sm:grid-cols-2 xl:hidden">

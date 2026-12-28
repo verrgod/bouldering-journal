@@ -35,6 +35,10 @@ function band(route: Pick<Route, "lowV" | "highV" | "grade">): Band | null {
   return { low, high, midpoint: (low + high) / 2 };
 }
 
+export function gradeMidpoint(route: Pick<Route, "lowV" | "highV" | "grade">): number | null {
+  return band(route)?.midpoint ?? null;
+}
+
 function gradeLabel(v: number) {
   if (v === -1) return "VB";
   if (v === -0.5) return "V0−";
