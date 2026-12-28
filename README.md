@@ -3,6 +3,10 @@
 A personal climbing tracker designed to help boulderers log sessions,
 track their sends, and visualize their progress across different gyms.
 
+## Preview
+
+![Bouldering Journal Dashboard](docs/dashboard-preview.png)
+
 ## Features
 
 - Session journaling with route-level attempts, notes and beta videos
