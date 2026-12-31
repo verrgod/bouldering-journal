@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  },
+  "name": "bouldering-journal-security-tests",
+  "private": true,
+  "scripts": {
+    "test": "node test.mjs"
+  }
+}
